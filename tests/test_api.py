@@ -299,6 +299,30 @@ def test_practice_mastery_roi_endpoint():
     assert data["practice_mastery_gain_pts"] >= 0.0
 
 
+def test_time_budget_allocation_endpoint():
+    payload = {
+        "hours_studied": 7.0,
+        "attendance_percent": 85.0,
+        "previous_score": 72.0,
+        "quiz_average": 74.0,
+        "assignment_completion_rate": 82.0,
+        "practice_papers_solved": 3,
+        "sleep_hours": 7.0,
+        "screen_time_hours": 5.0,
+        "physical_activity_hours": 2.0,
+        "commute_minutes": 45,
+    }
+    res = client.post("/v1/predict/time-budget-allocation", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert 0.0 <= data["predicted_score"] <= 100.0
+    assert data["weekly_screen_hours"] == 35.0
+    assert data["study_to_screen_ratio"] == 0.2
+    assert data["time_allocation_tier"] == "HIGH_TIME_FRAGMENTATION"
+    assert data["projected_score_after_reallocation"] >= data["predicted_score"]
+    assert data["reallocation_score_gain_pts"] >= 0.0
+
+
 
 
 

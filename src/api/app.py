@@ -980,6 +980,54 @@ def predict_practice_mastery_roi(
     }
 
 
+@app.post("/v1/predict/time-budget-allocation", tags=["Analytics"])
+def predict_time_budget_allocation(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Audit a student's weekly time budget across study, sleep, screen time, physical activity, and commute, projecting score gains from reallocating screen/commute overhead."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    pred_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    weekly_study_hrs = round(float(student.hours_studied), 2)
+    weekly_sleep_hrs = round(float(student.sleep_hours) * 7.0, 2)
+    weekly_screen_hrs = round(float(student.screen_time_hours) * 7.0, 2)
+    weekly_activity_hrs = round(float(student.physical_activity_hours), 2)
+    weekly_commute_hrs = round((float(student.commute_minutes) * 10.0) / 60.0, 2)
+    productive_study_vs_screen_ratio = round(weekly_study_hrs / max(1.0, weekly_screen_hrs), 3)
+
+    reallocated_dict = student_dict.copy()
+    reclaimed_daily_screen = max(0.0, float(student.screen_time_hours) - 2.0)
+    reallocated_dict["screen_time_hours"] = min(float(student.screen_time_hours), 2.0)
+    reallocated_dict["hours_studied"] = min(25.0, round(weekly_study_hrs + min(6.0, reclaimed_daily_screen * 2.0 + 2.0), 1))
+    reallocated_dict["physical_activity_hours"] = max(weekly_activity_hrs, 4.0)
+    projected_reallocated = round(float(np.clip(pipeline.predict(pd.DataFrame([reallocated_dict]))[0], 0.0, 100.0)), 1)
+    reallocation_gain_pts = round(max(0.0, projected_reallocated - pred_score), 1)
+
+    if productive_study_vs_screen_ratio < 0.45 or weekly_commute_hrs >= 10.0:
+        allocation_tier = "HIGH_TIME_FRAGMENTATION"
+    elif productive_study_vs_screen_ratio < 0.85:
+        allocation_tier = "MODERATE_SCREEN_OVERHEAD"
+    else:
+        allocation_tier = "BALANCED_WEEKLY_SCHEDULE"
+
+    tier_name, _, _ = get_tier_details(pred_score)
+    return {
+        "predicted_score": pred_score,
+        "grade_tier": tier_name,
+        "weekly_study_hours": weekly_study_hrs,
+        "weekly_sleep_hours": weekly_sleep_hrs,
+        "weekly_screen_hours": weekly_screen_hrs,
+        "weekly_physical_activity_hours": weekly_activity_hrs,
+        "weekly_commute_hours": weekly_commute_hrs,
+        "study_to_screen_ratio": productive_study_vs_screen_ratio,
+        "time_allocation_tier": allocation_tier,
+        "projected_score_after_reallocation": projected_reallocated,
+        "reallocation_score_gain_pts": reallocation_gain_pts,
+    }
+
+
 
 
 
