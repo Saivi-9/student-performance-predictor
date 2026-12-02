@@ -1028,6 +1028,51 @@ def predict_time_budget_allocation(
     }
 
 
+@app.post("/v1/predict/exam-readiness-velocity", tags=["Analytics"])
+def predict_exam_readiness_velocity(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate formative learning velocity across quiz momentum, assignment completion, and practice volume, projecting score gain at target exam readiness."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    pred_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    quiz_momentum = round(float(student.quiz_average) - float(student.previous_score), 2)
+    completion_ratio = float(student.assignment_completion_rate) / 100.0
+    practice_factor = min(1.0, float(student.practice_papers_solved) / 8.0)
+    velocity_index = round(
+        0.45 * quiz_momentum + 10.0 * completion_ratio + 6.0 * practice_factor,
+        2,
+    )
+
+    if velocity_index >= 13.0 and quiz_momentum >= 2.0:
+        velocity_tier = "ACCELERATING_MASTERY"
+    elif velocity_index >= 8.5 and quiz_momentum >= -1.0:
+        velocity_tier = "STEADY_PROGRESSION"
+    else:
+        velocity_tier = "AT_RISK_DECELERATION"
+
+    target_dict = student_dict.copy()
+    target_dict["quiz_average"] = min(100.0, max(float(student.quiz_average), float(student.previous_score) + 5.0))
+    target_dict["assignment_completion_rate"] = max(float(student.assignment_completion_rate), 95.0)
+    target_dict["practice_papers_solved"] = max(int(student.practice_papers_solved), 8)
+    projected_target = round(float(np.clip(pipeline.predict(pd.DataFrame([target_dict]))[0], 0.0, 100.0)), 1)
+    velocity_gain_pts = round(max(0.0, projected_target - pred_score), 1)
+
+    tier_name, _, _ = get_tier_details(pred_score)
+    return {
+        "predicted_score": pred_score,
+        "grade_tier": tier_name,
+        "formative_quiz_momentum": quiz_momentum,
+        "practice_readiness_ratio": round(practice_factor, 3),
+        "readiness_velocity_index": velocity_index,
+        "velocity_tier": velocity_tier,
+        "projected_score_at_target_velocity": projected_target,
+        "velocity_unlock_gain_pts": velocity_gain_pts,
+    }
+
+
 
 
 

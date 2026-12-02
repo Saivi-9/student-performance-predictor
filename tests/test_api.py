@@ -323,6 +323,40 @@ def test_time_budget_allocation_endpoint():
     assert data["reallocation_score_gain_pts"] >= 0.0
 
 
+def test_exam_readiness_velocity_endpoint():
+    decel_payload = {
+        "hours_studied": 7.0,
+        "attendance_percent": 78.0,
+        "previous_score": 76.0,
+        "quiz_average": 71.0,
+        "assignment_completion_rate": 70.0,
+        "practice_papers_solved": 2,
+        "sleep_hours": 7.0,
+    }
+    res_decel = client.post("/v1/predict/exam-readiness-velocity", json=decel_payload)
+    assert res_decel.status_code == 200
+    d1 = res_decel.json()
+    assert 0.0 <= d1["predicted_score"] <= 100.0
+    assert d1["formative_quiz_momentum"] == -5.0
+    assert d1["velocity_tier"] == "AT_RISK_DECELERATION"
+    assert d1["projected_score_at_target_velocity"] >= d1["predicted_score"]
+
+    accel_payload = {
+        "hours_studied": 14.0,
+        "attendance_percent": 94.0,
+        "previous_score": 78.0,
+        "quiz_average": 86.0,
+        "assignment_completion_rate": 96.0,
+        "practice_papers_solved": 8,
+        "sleep_hours": 8.0,
+    }
+    res_accel = client.post("/v1/predict/exam-readiness-velocity", json=accel_payload)
+    assert res_accel.status_code == 200
+    d2 = res_accel.json()
+    assert d2["formative_quiz_momentum"] == 8.0
+    assert d2["velocity_tier"] == "ACCELERATING_MASTERY"
+
+
 
 
 
