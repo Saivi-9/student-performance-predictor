@@ -357,6 +357,49 @@ def test_exam_readiness_velocity_endpoint():
     assert d2["velocity_tier"] == "ACCELERATING_MASTERY"
 
 
+def test_academic_resilience_endpoint():
+    overloaded_payload = {
+        "hours_studied": 7.0,
+        "attendance_percent": 65.0,
+        "previous_score": 68.0,
+        "quiz_average": 66.0,
+        "assignment_completion_rate": 60.0,
+        "practice_papers_solved": 2,
+        "tutoring_sessions": 0,
+        "physical_activity_hours": 1.0,
+        "screen_time_hours": 7.0,
+        "stress_level": 9,
+        "commute_minutes": 80,
+    }
+    res_vuln = client.post("/v1/predict/academic-resilience", json=overloaded_payload)
+    assert res_vuln.status_code == 200
+    d1 = res_vuln.json()
+    assert 0.0 <= d1["predicted_score"] <= 100.0
+    assert d1["stressor_load_index"] > 60.0
+    assert d1["resilience_tier"] == "VULNERABLE_STRESSOR_OVERLOAD"
+    assert d1["projected_buffered_score"] >= d1["predicted_score"]
+    assert d1["resilience_buffer_gain_pts"] >= 0.0
+
+    resilient_payload = {
+        "hours_studied": 14.0,
+        "attendance_percent": 96.0,
+        "previous_score": 84.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "practice_papers_solved": 8,
+        "tutoring_sessions": 4,
+        "physical_activity_hours": 6.0,
+        "screen_time_hours": 2.0,
+        "stress_level": 3,
+        "commute_minutes": 15,
+    }
+    res_high = client.post("/v1/predict/academic-resilience", json=resilient_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["net_resilience_score"] >= 45.0
+    assert d2["resilience_tier"] == "HIGH_ACADEMIC_RESILIENCE"
+
+
 
 
 
