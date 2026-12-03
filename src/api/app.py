@@ -1073,6 +1073,60 @@ def predict_exam_readiness_velocity(
     }
 
 
+@app.post("/v1/predict/academic-resilience", tags=["Analytics"])
+def predict_academic_resilience(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Quantify a student's stressor load vs. protective behavioral buffer and project score gain under reinforced support."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    pred_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    stress_pct = min(100.0, float(student.stress_level) * 10.0)
+    commute_pct = min(100.0, (float(student.commute_minutes) / 90.0) * 100.0)
+    screen_pct = min(100.0, (float(student.screen_time_hours) / 8.0) * 100.0)
+    stressor_load_index = round(0.45 * stress_pct + 0.30 * commute_pct + 0.25 * screen_pct, 2)
+
+    tutoring_pct = min(100.0, (float(student.tutoring_sessions) / 5.0) * 100.0)
+    activity_pct = min(100.0, (float(student.physical_activity_hours) / 8.0) * 100.0)
+    protective_buffer_index = round(
+        0.40 * float(student.attendance_percent)
+        + 0.35 * float(student.assignment_completion_rate)
+        + 0.15 * tutoring_pct
+        + 0.10 * activity_pct,
+        2,
+    )
+    net_resilience_score = round(protective_buffer_index - 0.55 * stressor_load_index, 2)
+
+    if net_resilience_score >= 45.0 and stressor_load_index < 45.0:
+        resilience_tier = "HIGH_ACADEMIC_RESILIENCE"
+    elif net_resilience_score >= 22.0:
+        resilience_tier = "MODERATE_ADAPTIVE_BUFFER"
+    else:
+        resilience_tier = "VULNERABLE_STRESSOR_OVERLOAD"
+
+    buffered_dict = student_dict.copy()
+    buffered_dict["tutoring_sessions"] = max(int(student.tutoring_sessions), 3)
+    buffered_dict["stress_level"] = min(float(student.stress_level), 4.0)
+    buffered_dict["assignment_completion_rate"] = max(float(student.assignment_completion_rate), 92.0)
+    buffered_dict["physical_activity_hours"] = max(float(student.physical_activity_hours), 5.0)
+    projected_buffered = round(float(np.clip(pipeline.predict(pd.DataFrame([buffered_dict]))[0], 0.0, 100.0)), 1)
+    buffer_gain_pts = round(max(0.0, projected_buffered - pred_score), 1)
+
+    tier_name, _, _ = get_tier_details(pred_score)
+    return {
+        "predicted_score": pred_score,
+        "grade_tier": tier_name,
+        "stressor_load_index": stressor_load_index,
+        "protective_buffer_index": protective_buffer_index,
+        "net_resilience_score": net_resilience_score,
+        "resilience_tier": resilience_tier,
+        "projected_buffered_score": projected_buffered,
+        "resilience_buffer_gain_pts": buffer_gain_pts,
+    }
+
+
 
 
 
