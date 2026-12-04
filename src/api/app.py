@@ -1127,6 +1127,53 @@ def predict_academic_resilience(
     }
 
 
+@app.post("/v1/predict/consistency-momentum", tags=["Analytics"])
+def predict_consistency_momentum(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate longitudinal study habit consistency and formative quiz trend, projecting gains at target consistency."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    pred_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    sleep_consistency_pct = round(min(100.0, (float(student.sleep_hours) / 8.0) * 100.0), 2)
+    habit_consistency_score = round(
+        0.40 * float(student.attendance_percent)
+        + 0.40 * float(student.assignment_completion_rate)
+        + 0.20 * sleep_consistency_pct,
+        2,
+    )
+    quiz_trend_delta = round(float(student.quiz_average) - float(student.previous_score), 2)
+    combined_momentum_index = round(habit_consistency_score + 1.5 * quiz_trend_delta, 2)
+
+    if habit_consistency_score >= 86.0 and quiz_trend_delta >= 0.0:
+        consistency_tier = "HIGH_CONSISTENCY_MOMENTUM"
+    elif habit_consistency_score >= 70.0:
+        consistency_tier = "STEADY_HABIT_BASELINE"
+    else:
+        consistency_tier = "FRAGMENTED_STUDY_CONSISTENCY"
+
+    target_dict = student_dict.copy()
+    target_dict["attendance_percent"] = max(float(student.attendance_percent), 92.0)
+    target_dict["assignment_completion_rate"] = max(float(student.assignment_completion_rate), 92.0)
+    target_dict["sleep_hours"] = max(float(student.sleep_hours), 7.5)
+    projected_consistent = round(float(np.clip(pipeline.predict(pd.DataFrame([target_dict]))[0], 0.0, 100.0)), 1)
+    consistency_gain_pts = round(max(0.0, projected_consistent - pred_score), 1)
+
+    tier_name, _, _ = get_tier_details(pred_score)
+    return {
+        "predicted_score": pred_score,
+        "grade_tier": tier_name,
+        "habit_consistency_score": habit_consistency_score,
+        "quiz_trend_delta": quiz_trend_delta,
+        "combined_momentum_index": combined_momentum_index,
+        "consistency_tier": consistency_tier,
+        "projected_consistent_score": projected_consistent,
+        "consistency_unlock_gain_pts": consistency_gain_pts,
+    }
+
+
 
 
 

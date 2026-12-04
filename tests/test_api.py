@@ -400,6 +400,40 @@ def test_academic_resilience_endpoint():
     assert d2["resilience_tier"] == "HIGH_ACADEMIC_RESILIENCE"
 
 
+def test_consistency_momentum_endpoint():
+    fragmented_payload = {
+        "hours_studied": 6.0,
+        "attendance_percent": 62.0,
+        "previous_score": 74.0,
+        "quiz_average": 68.0,
+        "assignment_completion_rate": 58.0,
+        "sleep_hours": 5.5,
+    }
+    res_frag = client.post("/v1/predict/consistency-momentum", json=fragmented_payload)
+    assert res_frag.status_code == 200
+    d1 = res_frag.json()
+    assert 0.0 <= d1["predicted_score"] <= 100.0
+    assert d1["habit_consistency_score"] < 70.0
+    assert d1["quiz_trend_delta"] == -6.0
+    assert d1["consistency_tier"] == "FRAGMENTED_STUDY_CONSISTENCY"
+    assert d1["projected_consistent_score"] >= d1["predicted_score"]
+
+    high_payload = {
+        "hours_studied": 15.0,
+        "attendance_percent": 95.0,
+        "previous_score": 82.0,
+        "quiz_average": 87.0,
+        "assignment_completion_rate": 96.0,
+        "sleep_hours": 8.0,
+    }
+    res_high = client.post("/v1/predict/consistency-momentum", json=high_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["habit_consistency_score"] >= 86.0
+    assert d2["quiz_trend_delta"] == 5.0
+    assert d2["consistency_tier"] == "HIGH_CONSISTENCY_MOMENTUM"
+
+
 
 
 
