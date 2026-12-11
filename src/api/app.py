@@ -1174,6 +1174,65 @@ def predict_consistency_momentum(
     }
 
 
+@app.post("/v1/predict/digital-wellness-focus", tags=["Analytics"])
+def predict_digital_wellness_focus(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate digital distraction exposure vs. deep-work focus ratio and project gains from screen-time reduction."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    pred_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    daily_study_hours = round(float(student.hours_studied) / 7.0, 2)
+    daily_screen_hours = round(float(student.screen_time_hours), 2)
+    deep_work_focus_ratio = round(
+        daily_study_hours / max(0.25, daily_study_hours + daily_screen_hours),
+        3,
+    )
+    sleep_penalty = max(0.0, 8.0 - float(student.sleep_hours)) * 8.0
+    digital_overload_index = round(
+        max(
+            0.0,
+            min(
+                100.0,
+                (daily_screen_hours / 8.0) * 55.0
+                + sleep_penalty
+                + (float(student.stress_level) / 10.0) * 20.0
+                - daily_study_hours * 4.0,
+            ),
+        ),
+        1,
+    )
+
+    if digital_overload_index >= 55.0 or deep_work_focus_ratio < 0.22:
+        focus_wellness_tier = "HIGH_DIGITAL_FRAGMENTATION"
+    elif digital_overload_index >= 30.0 or deep_work_focus_ratio < 0.35:
+        focus_wellness_tier = "MODERATE_SCREEN_COMPETITION"
+    else:
+        focus_wellness_tier = "DEEP_WORK_ALIGNED"
+
+    focused_dict = student_dict.copy()
+    focused_dict["screen_time_hours"] = min(float(student.screen_time_hours), 2.0)
+    focused_dict["hours_studied"] = max(float(student.hours_studied), 14.0)
+    focused_dict["sleep_hours"] = max(float(student.sleep_hours), 7.5)
+    projected_focused = round(float(np.clip(pipeline.predict(pd.DataFrame([focused_dict]))[0], 0.0, 100.0)), 1)
+    focus_gain_pts = round(max(0.0, projected_focused - pred_score), 1)
+
+    tier_name, _, _ = get_tier_details(pred_score)
+    return {
+        "predicted_score": pred_score,
+        "grade_tier": tier_name,
+        "daily_study_hours": daily_study_hours,
+        "daily_screen_hours": daily_screen_hours,
+        "deep_work_focus_ratio": deep_work_focus_ratio,
+        "digital_overload_index": digital_overload_index,
+        "focus_wellness_tier": focus_wellness_tier,
+        "projected_focused_score": projected_focused,
+        "focus_unlock_gain_pts": focus_gain_pts,
+    }
+
+
 
 
 

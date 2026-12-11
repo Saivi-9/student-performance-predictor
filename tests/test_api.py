@@ -434,6 +434,46 @@ def test_consistency_momentum_endpoint():
     assert d2["consistency_tier"] == "HIGH_CONSISTENCY_MOMENTUM"
 
 
+def test_digital_wellness_focus_endpoint():
+    fragmented_payload = {
+        "hours_studied": 7.0,
+        "attendance_percent": 82.0,
+        "previous_score": 72.0,
+        "quiz_average": 73.0,
+        "assignment_completion_rate": 78.0,
+        "sleep_hours": 5.5,
+        "screen_time_hours": 6.5,
+        "stress_level": 8,
+    }
+    res_frag = client.post("/v1/predict/digital-wellness-focus", json=fragmented_payload)
+    assert res_frag.status_code == 200
+    d1 = res_frag.json()
+    assert 0.0 <= d1["predicted_score"] <= 100.0
+    assert d1["daily_study_hours"] == 1.0
+    assert d1["daily_screen_hours"] == 6.5
+    assert d1["deep_work_focus_ratio"] < 0.22
+    assert d1["digital_overload_index"] >= 55.0
+    assert d1["focus_wellness_tier"] == "HIGH_DIGITAL_FRAGMENTATION"
+    assert d1["projected_focused_score"] >= d1["predicted_score"]
+
+    aligned_payload = {
+        "hours_studied": 17.5,
+        "attendance_percent": 94.0,
+        "previous_score": 84.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "sleep_hours": 8.0,
+        "screen_time_hours": 1.5,
+        "stress_level": 2,
+    }
+    res_aligned = client.post("/v1/predict/digital-wellness-focus", json=aligned_payload)
+    assert res_aligned.status_code == 200
+    d2 = res_aligned.json()
+    assert d2["deep_work_focus_ratio"] >= 0.35
+    assert d2["digital_overload_index"] < 30.0
+    assert d2["focus_wellness_tier"] == "DEEP_WORK_ALIGNED"
+
+
 
 
 
