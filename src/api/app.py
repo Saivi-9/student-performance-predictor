@@ -1233,6 +1233,50 @@ def predict_digital_wellness_focus(
     }
 
 
+@app.post("/v1/predict/tutoring-intervention-lift", tags=["Analytics"])
+def predict_tutoring_intervention_lift(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Estimate academic score lift from structured tutoring and expanded practice-paper volume."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    tutoring = int(student.tutoring_sessions)
+    papers = int(student.practice_papers_solved)
+    support_utilization_index = round(
+        min(100.0, (min(tutoring, 5) / 5.0) * 55.0 + (min(papers, 10) / 10.0) * 45.0),
+        1,
+    )
+
+    if support_utilization_index < 35.0 or (tutoring <= 1 and baseline_score < 75.0):
+        priority_tier = "HIGH_PRIORITY_SUPPORT"
+    elif support_utilization_index < 70.0:
+        priority_tier = "MODERATE_SUPPORT_OPPORTUNITY"
+    else:
+        priority_tier = "WELL_SUPPORTED_LEARNER"
+
+    supported_dict = student_dict.copy()
+    supported_dict["tutoring_sessions"] = max(tutoring, 4)
+    supported_dict["practice_papers_solved"] = max(papers, 8)
+    supported_dict["hours_studied"] = min(25.0, round(float(student.hours_studied) + 2.0, 1))
+    projected_supported = round(float(np.clip(pipeline.predict(pd.DataFrame([supported_dict]))[0], 0.0, 100.0)), 1)
+    lift_pts = round(max(0.0, projected_supported - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "current_tutoring_sessions": tutoring,
+        "current_practice_papers": papers,
+        "support_utilization_index": support_utilization_index,
+        "intervention_priority_tier": priority_tier,
+        "projected_supported_score": projected_supported,
+        "projected_tutoring_lift_pts": lift_pts,
+    }
+
+
 
 
 

@@ -474,6 +474,43 @@ def test_digital_wellness_focus_endpoint():
     assert d2["focus_wellness_tier"] == "DEEP_WORK_ALIGNED"
 
 
+def test_tutoring_intervention_lift_endpoint():
+    unsupported_payload = {
+        "hours_studied": 6.5,
+        "attendance_percent": 74.0,
+        "previous_score": 66.0,
+        "quiz_average": 65.0,
+        "assignment_completion_rate": 72.0,
+        "practice_papers_solved": 1,
+        "tutoring_sessions": 0,
+        "sleep_hours": 6.8,
+    }
+    res_low = client.post("/v1/predict/tutoring-intervention-lift", json=unsupported_payload)
+    assert res_low.status_code == 200
+    d1 = res_low.json()
+    assert 0.0 <= d1["baseline_predicted_score"] <= 100.0
+    assert d1["support_utilization_index"] < 35.0
+    assert d1["intervention_priority_tier"] == "HIGH_PRIORITY_SUPPORT"
+    assert d1["projected_supported_score"] >= d1["baseline_predicted_score"]
+    assert d1["projected_tutoring_lift_pts"] >= 0.0
+
+    supported_payload = {
+        "hours_studied": 15.0,
+        "attendance_percent": 95.0,
+        "previous_score": 86.0,
+        "quiz_average": 89.0,
+        "assignment_completion_rate": 96.0,
+        "practice_papers_solved": 9,
+        "tutoring_sessions": 4,
+        "sleep_hours": 8.0,
+    }
+    res_high = client.post("/v1/predict/tutoring-intervention-lift", json=supported_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["support_utilization_index"] >= 70.0
+    assert d2["intervention_priority_tier"] == "WELL_SUPPORTED_LEARNER"
+
+
 
 
 
