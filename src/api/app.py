@@ -1277,6 +1277,58 @@ def predict_tutoring_intervention_lift(
     }
 
 
+@app.post("/v1/predict/attendance-recovery-sensitivity", tags=["Analytics"])
+def predict_attendance_recovery_sensitivity(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate predicted score sensitivity across attendance levels (75%, 85%, 95%, 100%) and quantify recovery gains."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_att = round(float(student.attendance_percent), 1)
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    targets = [75.0, 85.0, 95.0, 100.0]
+    batch_rows = []
+    for att in targets:
+        row = student_dict.copy()
+        row["attendance_percent"] = att
+        batch_rows.append(row)
+    preds = np.clip(pipeline.predict(pd.DataFrame(batch_rows)), 0.0, 100.0)
+
+    scenario_curve = [
+        {
+            "attendance_percent": att,
+            "projected_score": round(float(p), 1),
+            "delta_vs_baseline": round(float(p) - baseline_score, 1),
+        }
+        for att, p in zip(targets, preds)
+    ]
+
+    projected_95 = scenario_curve[2]["projected_score"]
+    recovery_gain = round(max(0.0, projected_95 - baseline_score), 1)
+    gap_to_95 = round(max(0.0, 95.0 - baseline_att), 1)
+
+    if baseline_att < 75.0:
+        risk_tier = "CRITICAL_ABSENTEEISM"
+    elif baseline_att < 88.0:
+        risk_tier = "MODERATE_ATTENDANCE_DRAG"
+    else:
+        risk_tier = "STRONG_ATTENDANCE_HABIT"
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "baseline_attendance_percent": baseline_att,
+        "attendance_gap_to_95": gap_to_95,
+        "attendance_risk_tier": risk_tier,
+        "projected_score_at_95_attendance": projected_95,
+        "attendance_recovery_gain_pts": recovery_gain,
+        "scenario_curve": scenario_curve,
+    }
+
+
 
 
 
