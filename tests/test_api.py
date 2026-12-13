@@ -511,6 +511,39 @@ def test_tutoring_intervention_lift_endpoint():
     assert d2["intervention_priority_tier"] == "WELL_SUPPORTED_LEARNER"
 
 
+def test_attendance_recovery_sensitivity_endpoint():
+    absent_payload = {
+        "hours_studied": 9.0,
+        "attendance_percent": 62.0,
+        "previous_score": 70.0,
+        "quiz_average": 69.0,
+        "assignment_completion_rate": 75.0,
+        "sleep_hours": 7.0,
+    }
+    res_low = client.post("/v1/predict/attendance-recovery-sensitivity", json=absent_payload)
+    assert res_low.status_code == 200
+    d1 = res_low.json()
+    assert 0.0 <= d1["baseline_predicted_score"] <= 100.0
+    assert d1["attendance_gap_to_95"] == 33.0
+    assert d1["attendance_risk_tier"] == "CRITICAL_ABSENTEEISM"
+    assert len(d1["scenario_curve"]) == 4
+    assert d1["projected_score_at_95_attendance"] >= d1["baseline_predicted_score"]
+
+    strong_payload = {
+        "hours_studied": 15.0,
+        "attendance_percent": 96.0,
+        "previous_score": 85.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "sleep_hours": 8.0,
+    }
+    res_high = client.post("/v1/predict/attendance-recovery-sensitivity", json=strong_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["attendance_gap_to_95"] == 0.0
+    assert d2["attendance_risk_tier"] == "STRONG_ATTENDANCE_HABIT"
+
+
 
 
 
