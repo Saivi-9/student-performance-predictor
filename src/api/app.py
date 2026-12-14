@@ -1329,6 +1329,49 @@ def predict_attendance_recovery_sensitivity(
     }
 
 
+@app.post("/v1/predict/commute-fatigue-impact", tags=["Analytics"])
+def predict_commute_fatigue_impact(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Quantify weekly commute overhead vs. study hours and project gains if transit drops to <= 20 min."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    commute_min = int(student.commute_minutes)
+    weekly_commute_hrs = round((commute_min * 10.0) / 60.0, 2)
+    study_hrs = max(0.5, float(student.hours_studied))
+    commute_to_study_ratio = round(weekly_commute_hrs / study_hrs, 3)
+
+    if commute_min >= 60 or commute_to_study_ratio >= 0.8:
+        fatigue_tier = "HIGH_TRANSIT_DRAIN"
+    elif commute_min >= 35 or commute_to_study_ratio >= 0.45:
+        fatigue_tier = "MODERATE_COMMUTE_LOAD"
+    else:
+        fatigue_tier = "LOW_COMMUTE_FRICTION"
+
+    reclaimed_weekly_hrs = max(0.0, weekly_commute_hrs - round((20.0 * 10.0) / 60.0, 2))
+    reduced_dict = student_dict.copy()
+    reduced_dict["commute_minutes"] = min(commute_min, 20)
+    reduced_dict["hours_studied"] = min(25.0, round(float(student.hours_studied) + reclaimed_weekly_hrs * 0.5, 1))
+    reduced_dict["sleep_hours"] = min(9.0, round(float(student.sleep_hours) + min(1.0, reclaimed_weekly_hrs / 10.0), 1))
+    projected_reduced = round(float(np.clip(pipeline.predict(pd.DataFrame([reduced_dict]))[0], 0.0, 100.0)), 1)
+    commute_gain = round(max(0.0, projected_reduced - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "daily_one_way_commute_minutes": commute_min,
+        "weekly_commute_hours": weekly_commute_hrs,
+        "commute_to_study_ratio": commute_to_study_ratio,
+        "commute_fatigue_tier": fatigue_tier,
+        "projected_score_with_short_commute": projected_reduced,
+        "commute_recovery_gain_pts": commute_gain,
+    }
+
+
 
 
 

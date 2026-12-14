@@ -544,6 +544,40 @@ def test_attendance_recovery_sensitivity_endpoint():
     assert d2["attendance_risk_tier"] == "STRONG_ATTENDANCE_HABIT"
 
 
+def test_commute_fatigue_impact_endpoint():
+    long_commute = {
+        "hours_studied": 8.0,
+        "attendance_percent": 80.0,
+        "previous_score": 72.0,
+        "quiz_average": 73.0,
+        "assignment_completion_rate": 78.0,
+        "sleep_hours": 6.2,
+        "commute_minutes": 75,
+    }
+    res_high = client.post("/v1/predict/commute-fatigue-impact", json=long_commute)
+    assert res_high.status_code == 200
+    d1 = res_high.json()
+    assert 0.0 <= d1["baseline_predicted_score"] <= 100.0
+    assert d1["weekly_commute_hours"] == 12.5
+    assert d1["commute_fatigue_tier"] == "HIGH_TRANSIT_DRAIN"
+    assert d1["projected_score_with_short_commute"] >= d1["baseline_predicted_score"]
+
+    short_commute = {
+        "hours_studied": 14.0,
+        "attendance_percent": 94.0,
+        "previous_score": 84.0,
+        "quiz_average": 87.0,
+        "assignment_completion_rate": 95.0,
+        "sleep_hours": 8.0,
+        "commute_minutes": 15,
+    }
+    res_low = client.post("/v1/predict/commute-fatigue-impact", json=short_commute)
+    assert res_low.status_code == 200
+    d2 = res_low.json()
+    assert d2["weekly_commute_hours"] == 2.5
+    assert d2["commute_fatigue_tier"] == "LOW_COMMUTE_FRICTION"
+
+
 
 
 
