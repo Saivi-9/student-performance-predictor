@@ -1372,6 +1372,58 @@ def predict_commute_fatigue_impact(
     }
 
 
+@app.post("/v1/predict/extracurricular-wellness-balance", tags=["Analytics"])
+def predict_extracurricular_wellness_balance(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate physical activity, extracurricular participation, sleep, and stress balance and project recovery gains."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    activity_hrs = round(float(student.physical_activity_hours), 1)
+    extracurricular_active = str(student.extracurricular).strip().lower() in {"yes", "true", "1"}
+    sleep_hrs = float(student.sleep_hours)
+    stress = float(student.stress_level)
+
+    if activity_hrs <= 14.0:
+        activity_pts = max(0.0, 35.0 - abs(activity_hrs - 5.5) * 4.5)
+    else:
+        activity_pts = max(5.0, 20.0 - (activity_hrs - 14.0) * 2.0)
+    extracurricular_pts = 20.0 if extracurricular_active else 6.0
+    sleep_pts = max(0.0, min(25.0, (sleep_hrs - 5.0) * 8.33))
+    stress_pts = max(0.0, min(20.0, (10.0 - stress) * 2.5))
+    balance_index = round(min(100.0, activity_pts + extracurricular_pts + sleep_pts + stress_pts), 1)
+
+    if balance_index < 45.0 or (activity_hrs < 1.5 and stress >= 7.0):
+        balance_tier = "SEDENTARY_STRESS_IMBALANCE"
+    elif balance_index < 75.0:
+        balance_tier = "MODERATE_ACTIVITY_BALANCE"
+    else:
+        balance_tier = "OPTIMAL_HOLISTIC_BALANCE"
+
+    balanced_dict = student_dict.copy()
+    balanced_dict["physical_activity_hours"] = min(8.0, max(5.0, activity_hrs)) if activity_hrs <= 12.0 else 7.0
+    balanced_dict["extracurricular"] = "Yes"
+    balanced_dict["sleep_hours"] = max(7.5, sleep_hrs)
+    balanced_dict["stress_level"] = max(2.0, round(stress - 1.5, 1))
+    projected_balanced = round(float(np.clip(pipeline.predict(pd.DataFrame([balanced_dict]))[0], 0.0, 100.0)), 1)
+    balance_gain = round(max(0.0, projected_balanced - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "weekly_physical_activity_hours": activity_hrs,
+        "extracurricular_active": extracurricular_active,
+        "active_recovery_balance_index": balance_index,
+        "wellness_balance_tier": balance_tier,
+        "projected_balanced_score": projected_balanced,
+        "wellness_balance_gain_pts": balance_gain,
+    }
+
+
 
 
 

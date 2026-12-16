@@ -578,6 +578,46 @@ def test_commute_fatigue_impact_endpoint():
     assert d2["commute_fatigue_tier"] == "LOW_COMMUTE_FRICTION"
 
 
+def test_extracurricular_wellness_balance_endpoint():
+    sedentary_payload = {
+        "hours_studied": 10.0,
+        "attendance_percent": 82.0,
+        "previous_score": 71.0,
+        "quiz_average": 72.0,
+        "assignment_completion_rate": 78.0,
+        "physical_activity_hours": 0.5,
+        "extracurricular": "No",
+        "sleep_hours": 5.5,
+        "stress_level": 8.5,
+    }
+    res_low = client.post("/v1/predict/extracurricular-wellness-balance", json=sedentary_payload)
+    assert res_low.status_code == 200
+    d1 = res_low.json()
+    assert 0.0 <= d1["baseline_predicted_score"] <= 100.0
+    assert d1["extracurricular_active"] is False
+    assert d1["active_recovery_balance_index"] < 45.0
+    assert d1["wellness_balance_tier"] == "SEDENTARY_STRESS_IMBALANCE"
+    assert d1["projected_balanced_score"] >= d1["baseline_predicted_score"]
+
+    balanced_payload = {
+        "hours_studied": 14.0,
+        "attendance_percent": 94.0,
+        "previous_score": 85.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "physical_activity_hours": 5.5,
+        "extracurricular": "Yes",
+        "sleep_hours": 8.0,
+        "stress_level": 3.0,
+    }
+    res_high = client.post("/v1/predict/extracurricular-wellness-balance", json=balanced_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["extracurricular_active"] is True
+    assert d2["active_recovery_balance_index"] >= 75.0
+    assert d2["wellness_balance_tier"] == "OPTIMAL_HOLISTIC_BALANCE"
+
+
 
 
 
