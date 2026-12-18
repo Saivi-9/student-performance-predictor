@@ -618,6 +618,50 @@ def test_extracurricular_wellness_balance_endpoint():
     assert d2["wellness_balance_tier"] == "OPTIMAL_HOLISTIC_BALANCE"
 
 
+def test_support_ecosystem_readiness_endpoint():
+    undersupported_payload = {
+        "hours_studied": 10.0,
+        "attendance_percent": 82.0,
+        "previous_score": 68.0,
+        "quiz_average": 70.0,
+        "assignment_completion_rate": 75.0,
+        "parental_involvement": "Low",
+        "access_to_resources": "Low",
+        "motivation_level": "Low",
+        "internet_access": "No",
+        "tutoring_sessions": 0,
+    }
+    res_low = client.post("/v1/predict/support-ecosystem-readiness", json=undersupported_payload)
+    assert res_low.status_code == 200
+    d1 = res_low.json()
+    assert 0.0 <= d1["baseline_predicted_score"] <= 100.0
+    assert d1["internet_access_active"] is False
+    assert d1["resource_equity_gap"] is True
+    assert d1["support_ecosystem_index"] < 45.0
+    assert d1["support_ecosystem_tier"] == "UNDER_SUPPORTED_ECOSYSTEM"
+    assert d1["projected_supported_score"] >= d1["baseline_predicted_score"]
+
+    strong_payload = {
+        "hours_studied": 14.0,
+        "attendance_percent": 94.0,
+        "previous_score": 85.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "parental_involvement": "High",
+        "access_to_resources": "High",
+        "motivation_level": "High",
+        "internet_access": "Yes",
+        "tutoring_sessions": 3,
+    }
+    res_high = client.post("/v1/predict/support-ecosystem-readiness", json=strong_payload)
+    assert res_high.status_code == 200
+    d2 = res_high.json()
+    assert d2["internet_access_active"] is True
+    assert d2["resource_equity_gap"] is False
+    assert d2["support_ecosystem_index"] >= 75.0
+    assert d2["support_ecosystem_tier"] == "STRONG_SUPPORT_ECOSYSTEM"
+
+
 
 
 

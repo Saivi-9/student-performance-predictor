@@ -1424,6 +1424,64 @@ def predict_extracurricular_wellness_balance(
     }
 
 
+@app.post("/v1/predict/support-ecosystem-readiness", tags=["Analytics"])
+def predict_support_ecosystem_readiness(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Audit home, digital, and academic support ecosystem factors and project gains from full support alignment."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    level_weights = {"low": 0.25, "medium": 0.65, "high": 1.0}
+    parental_inv = str(student.parental_involvement).strip().lower()
+    resources = str(student.access_to_resources).strip().lower()
+    motivation = str(student.motivation_level).strip().lower()
+    internet_ok = str(student.internet_access).strip().lower() in {"yes", "true", "1"}
+    tutoring = int(student.tutoring_sessions)
+
+    parental_pts = level_weights.get(parental_inv, 0.65) * 25.0
+    resource_pts = level_weights.get(resources, 0.65) * 25.0
+    motivation_pts = level_weights.get(motivation, 0.65) * 20.0
+    internet_pts = 15.0 if internet_ok else 0.0
+    tutoring_pts = min(15.0, max(0, tutoring) * 3.75)
+
+    ecosystem_index = round(
+        min(100.0, parental_pts + resource_pts + motivation_pts + internet_pts + tutoring_pts),
+        1,
+    )
+    resource_equity_gap = (not internet_ok) or (resources == "low") or (parental_inv == "low")
+
+    if ecosystem_index < 45.0:
+        support_tier = "UNDER_SUPPORTED_ECOSYSTEM"
+    elif ecosystem_index < 75.0:
+        support_tier = "MODERATE_SUPPORT_ECOSYSTEM"
+    else:
+        support_tier = "STRONG_SUPPORT_ECOSYSTEM"
+
+    supported_dict = student_dict.copy()
+    supported_dict["parental_involvement"] = "High"
+    supported_dict["access_to_resources"] = "High"
+    supported_dict["internet_access"] = "Yes"
+    supported_dict["motivation_level"] = "High"
+    supported_dict["tutoring_sessions"] = max(3, tutoring)
+    projected_supported = round(float(np.clip(pipeline.predict(pd.DataFrame([supported_dict]))[0], 0.0, 100.0)), 1)
+    support_gain = round(max(0.0, projected_supported - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "internet_access_active": internet_ok,
+        "resource_equity_gap": resource_equity_gap,
+        "support_ecosystem_index": ecosystem_index,
+        "support_ecosystem_tier": support_tier,
+        "projected_supported_score": projected_supported,
+        "support_ecosystem_gain_pts": support_gain,
+    }
+
+
 
 
 
