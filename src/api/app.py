@@ -1482,6 +1482,77 @@ def predict_support_ecosystem_readiness(
     }
 
 
+@app.post("/v1/predict/stress-burnout-risk", tags=["Analytics"])
+def predict_stress_burnout_risk(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate academic stress and burnout strain and project score recovery under a sustainable workload."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    stress = float(student.stress_level)
+    sleep = float(student.sleep_hours)
+    hours_studied = float(student.hours_studied)
+    screen_time = float(student.screen_time_hours)
+    commute = float(student.commute_minutes)
+    physical_act = float(student.physical_activity_hours)
+    motivation = str(student.motivation_level).strip().lower()
+
+    stress_pts = max(0.0, (stress - 2.0) / 8.0) * 38.0
+    sleep_deficit_pts = max(0.0, 8.0 - sleep) * 7.5
+    overwork_pts = max(0.0, hours_studied - 20.0) * 1.1
+    screen_fatigue_pts = max(0.0, screen_time - 3.0) * 2.5
+    commute_pts = max(0.0, commute - 30.0) * 0.12
+    inactivity_pts = max(0.0, 3.0 - physical_act) * 3.0
+    motivation_penalty = 8.0 if motivation == "low" else (0.0 if motivation == "high" else 3.0)
+
+    burnout_risk_index = round(
+        min(
+            100.0,
+            max(
+                0.0,
+                stress_pts
+                + sleep_deficit_pts
+                + overwork_pts
+                + screen_fatigue_pts
+                + commute_pts
+                + inactivity_pts
+                + motivation_penalty,
+            ),
+        ),
+        1,
+    )
+    recovery_deficit_flag = (sleep < 6.5) or (stress >= 7.5)
+
+    if burnout_risk_index >= 65.0:
+        burnout_tier = "HIGH_BURNOUT_RISK"
+    elif burnout_risk_index >= 35.0:
+        burnout_tier = "MODERATE_STRAIN"
+    else:
+        burnout_tier = "SUSTAINABLE_WORKLOAD"
+
+    recovered_dict = student_dict.copy()
+    recovered_dict["stress_level"] = min(stress, 3.0)
+    recovered_dict["sleep_hours"] = max(sleep, 8.0)
+    recovered_dict["screen_time_hours"] = min(screen_time, 2.0)
+    recovered_dict["physical_activity_hours"] = max(physical_act, 5.0)
+    projected_recovered = round(float(np.clip(pipeline.predict(pd.DataFrame([recovered_dict]))[0], 0.0, 100.0)), 1)
+    recovery_gain = round(max(0.0, projected_recovered - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "recovery_deficit_flag": recovery_deficit_flag,
+        "burnout_risk_index": burnout_risk_index,
+        "burnout_risk_tier": burnout_tier,
+        "projected_recovered_score": projected_recovered,
+        "burnout_recovery_gain_pts": recovery_gain,
+    }
+
+
 
 
 
