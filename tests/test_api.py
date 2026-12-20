@@ -662,6 +662,50 @@ def test_support_ecosystem_readiness_endpoint():
     assert d2["support_ecosystem_tier"] == "STRONG_SUPPORT_ECOSYSTEM"
 
 
+def test_stress_burnout_risk_endpoint():
+    burnout_payload = {
+        "hours_studied": 28.0,
+        "attendance_percent": 80.0,
+        "previous_score": 72.0,
+        "quiz_average": 74.0,
+        "assignment_completion_rate": 78.0,
+        "sleep_hours": 4.5,
+        "stress_level": 9.5,
+        "screen_time_hours": 7.5,
+        "commute_minutes": 95.0,
+        "physical_activity_hours": 0.5,
+        "motivation_level": "Low",
+    }
+    res_high = client.post("/v1/predict/stress-burnout-risk", json=burnout_payload)
+    assert res_high.status_code == 200
+    b1 = res_high.json()
+    assert 0.0 <= b1["baseline_predicted_score"] <= 100.0
+    assert b1["recovery_deficit_flag"] is True
+    assert b1["burnout_risk_index"] >= 65.0
+    assert b1["burnout_risk_tier"] == "HIGH_BURNOUT_RISK"
+    assert b1["projected_recovered_score"] >= b1["baseline_predicted_score"]
+
+    sustainable_payload = {
+        "hours_studied": 12.0,
+        "attendance_percent": 94.0,
+        "previous_score": 86.0,
+        "quiz_average": 88.0,
+        "assignment_completion_rate": 95.0,
+        "sleep_hours": 8.5,
+        "stress_level": 2.5,
+        "screen_time_hours": 2.0,
+        "commute_minutes": 15.0,
+        "physical_activity_hours": 6.0,
+        "motivation_level": "High",
+    }
+    res_low = client.post("/v1/predict/stress-burnout-risk", json=sustainable_payload)
+    assert res_low.status_code == 200
+    b2 = res_low.json()
+    assert b2["recovery_deficit_flag"] is False
+    assert b2["burnout_risk_index"] < 35.0
+    assert b2["burnout_risk_tier"] == "SUSTAINABLE_WORKLOAD"
+
+
 
 
 
