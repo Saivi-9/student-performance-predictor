@@ -1553,6 +1553,75 @@ def predict_stress_burnout_risk(
     }
 
 
+@app.post("/v1/predict/assignment-pacing-discipline", tags=["Analytics"])
+def predict_assignment_pacing_discipline(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate coursework execution pacing, cramming/procrastination risk, and projected lift from disciplined pacing."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    assignment_rate = float(student.assignment_completion_rate)
+    quiz_avg = float(student.quiz_average)
+    prev_score = float(student.previous_score)
+    hours_studied = float(student.hours_studied)
+    attendance = float(student.attendance_percent)
+    sleep = float(student.sleep_hours)
+    stress = float(student.stress_level)
+
+    pacing_discipline_score = round(
+        min(
+            100.0,
+            max(
+                0.0,
+                assignment_rate * 0.40
+                + quiz_avg * 0.25
+                + attendance * 0.20
+                + min(100.0, hours_studied * 5.0) * 0.15
+                - max(0.0, 6.5 - sleep) * 4.0
+                - max(0.0, stress - 6.0) * 3.0,
+            ),
+        ),
+        1,
+    )
+    cramming_risk_flag = (
+        (assignment_rate < 75.0)
+        or (quiz_avg + 10.0 < prev_score)
+        or (sleep < 6.0 and stress >= 7.0)
+    )
+
+    if pacing_discipline_score < 45.0:
+        pacing_tier = "HIGH_PROCRASTINATION_RISK"
+    elif pacing_discipline_score < 75.0:
+        pacing_tier = "INCONSISTENT_PACING"
+    else:
+        pacing_tier = "DISCIPLINED_PACING"
+
+    disciplined_dict = student_dict.copy()
+    disciplined_dict["assignment_completion_rate"] = max(assignment_rate, 95.0)
+    disciplined_dict["quiz_average"] = max(quiz_avg, 88.0)
+    disciplined_dict["attendance_percent"] = max(attendance, 94.0)
+    disciplined_dict["sleep_hours"] = max(sleep, 7.5)
+    projected_disciplined = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([disciplined_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    pacing_lift = round(max(0.0, projected_disciplined - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "cramming_risk_flag": cramming_risk_flag,
+        "pacing_discipline_score": pacing_discipline_score,
+        "pacing_discipline_tier": pacing_tier,
+        "projected_disciplined_score": projected_disciplined,
+        "pacing_lift_pts": pacing_lift,
+    }
+
+
 
 
 

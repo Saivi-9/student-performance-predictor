@@ -706,6 +706,50 @@ def test_stress_burnout_risk_endpoint():
     assert b2["burnout_risk_tier"] == "SUSTAINABLE_WORKLOAD"
 
 
+def test_assignment_pacing_discipline_endpoint():
+    procrastinating_payload = {
+        "hours_studied": 6.0,
+        "attendance_percent": 65.0,
+        "previous_score": 68.0,
+        "quiz_average": 52.0,
+        "assignment_completion_rate": 45.0,
+        "sleep_hours": 5.0,
+        "stress_level": 8.5,
+        "screen_time_hours": 6.0,
+        "commute_minutes": 30.0,
+        "physical_activity_hours": 2.0,
+        "motivation_level": "Low",
+    }
+    res_risk = client.post("/v1/predict/assignment-pacing-discipline", json=procrastinating_payload)
+    assert res_risk.status_code == 200
+    p1 = res_risk.json()
+    assert 0.0 <= p1["baseline_predicted_score"] <= 100.0
+    assert p1["cramming_risk_flag"] is True
+    assert p1["pacing_discipline_score"] < 45.0
+    assert p1["pacing_discipline_tier"] == "HIGH_PROCRASTINATION_RISK"
+    assert p1["projected_disciplined_score"] >= p1["baseline_predicted_score"]
+
+    disciplined_payload = {
+        "hours_studied": 18.0,
+        "attendance_percent": 95.0,
+        "previous_score": 88.0,
+        "quiz_average": 90.0,
+        "assignment_completion_rate": 96.0,
+        "sleep_hours": 8.0,
+        "stress_level": 3.0,
+        "screen_time_hours": 2.0,
+        "commute_minutes": 15.0,
+        "physical_activity_hours": 5.0,
+        "motivation_level": "High",
+    }
+    res_disc = client.post("/v1/predict/assignment-pacing-discipline", json=disciplined_payload)
+    assert res_disc.status_code == 200
+    p2 = res_disc.json()
+    assert p2["cramming_risk_flag"] is False
+    assert p2["pacing_discipline_score"] >= 75.0
+    assert p2["pacing_discipline_tier"] == "DISCIPLINED_PACING"
+
+
 
 
 
