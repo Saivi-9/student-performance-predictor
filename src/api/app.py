@@ -1622,6 +1622,96 @@ def predict_assignment_pacing_discipline(
     }
 
 
+@app.post("/v1/predict/learning-modality-alignment", tags=["Analytics"])
+def predict_learning_modality_alignment(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate alignment between declared learning style and active study habits, plus projected score lift."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    raw_style = (student.learning_style or "Visual").strip()
+    style_key = raw_style.lower()
+    hours_studied = float(student.hours_studied)
+    practice_papers = float(student.practice_papers_solved)
+    tutoring = float(student.tutoring_sessions)
+    attendance = float(student.attendance_percent)
+    assignment_rate = float(student.assignment_completion_rate)
+    screen_time = float(student.screen_time_hours)
+    physical_act = float(student.physical_activity_hours)
+
+    resource_bonus_map = {"high": 12.0, "medium": 6.0, "low": 0.0}
+    resource_bonus = resource_bonus_map.get((student.access_to_resources or "Medium").strip().lower(), 6.0)
+    internet_bonus = 8.0 if (student.internet_access or "Yes").strip().lower() == "yes" else 0.0
+
+    if style_key == "auditory":
+        habit_fit = (
+            min(35.0, attendance * 0.35)
+            + min(25.0, tutoring * 6.0)
+            + min(20.0, hours_studied * 1.2)
+        )
+        tactic = "Pair high-attendance lectures with active tutoring discussions and verbal recall sessions."
+    elif style_key == "kinesthetic":
+        habit_fit = (
+            min(35.0, practice_papers * 3.5)
+            + min(25.0, physical_act * 4.0)
+            + min(20.0, assignment_rate * 0.20)
+        )
+        tactic = "Emphasize timed practice papers, hands-on problem sets, and structured active study breaks."
+    elif style_key in {"reading/writing", "reading", "writing"}:
+        habit_fit = (
+            min(35.0, hours_studied * 1.8)
+            + min(25.0, assignment_rate * 0.25)
+            + min(20.0, practice_papers * 2.0)
+        )
+        tactic = "Synthesize written summaries, complete structured assignments early, and drill written mock exams."
+    else:
+        habit_fit = (
+            min(30.0, hours_studied * 1.6)
+            + min(25.0, practice_papers * 2.5)
+            + max(0.0, 25.0 - max(0.0, screen_time - 3.5) * 4.5)
+        )
+        tactic = "Use concept maps and visual diagrams while curbing off-task screen fatigue during study blocks."
+
+    alignment_score = round(min(100.0, max(0.0, resource_bonus + internet_bonus + habit_fit)), 1)
+    modality_gap_flag = alignment_score < 60.0
+
+    if alignment_score < 45.0:
+        alignment_tier = "MISALIGNED_STUDY_HABITS"
+    elif alignment_score < 75.0:
+        alignment_tier = "PARTIAL_MODALITY_FIT"
+    else:
+        alignment_tier = "OPTIMAL_MODALITY_ALIGNMENT"
+
+    aligned_dict = student_dict.copy()
+    aligned_dict["hours_studied"] = max(hours_studied, 16.0)
+    aligned_dict["practice_papers_solved"] = max(practice_papers, 9.0)
+    aligned_dict["assignment_completion_rate"] = max(assignment_rate, 94.0)
+    aligned_dict["attendance_percent"] = max(attendance, 94.0)
+    aligned_dict["screen_time_hours"] = min(screen_time, 2.5)
+    aligned_dict["access_to_resources"] = "High"
+    projected_aligned = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([aligned_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    alignment_lift = round(max(0.0, projected_aligned - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "learning_style": raw_style,
+        "recommended_study_tactic": tactic,
+        "modality_gap_flag": modality_gap_flag,
+        "modality_alignment_score": alignment_score,
+        "modality_alignment_tier": alignment_tier,
+        "projected_aligned_score": projected_aligned,
+        "modality_alignment_lift_pts": alignment_lift,
+    }
+
+
 
 
 

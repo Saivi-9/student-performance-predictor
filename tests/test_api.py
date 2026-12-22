@@ -750,6 +750,54 @@ def test_assignment_pacing_discipline_endpoint():
     assert p2["pacing_discipline_tier"] == "DISCIPLINED_PACING"
 
 
+def test_learning_modality_alignment_endpoint():
+    misaligned_payload = {
+        "hours_studied": 4.0,
+        "attendance_percent": 65.0,
+        "previous_score": 66.0,
+        "quiz_average": 58.0,
+        "assignment_completion_rate": 50.0,
+        "practice_papers_solved": 1.0,
+        "tutoring_sessions": 0,
+        "physical_activity_hours": 1.0,
+        "screen_time_hours": 8.0,
+        "access_to_resources": "Low",
+        "internet_access": "No",
+        "learning_style": "Kinesthetic",
+    }
+    res_low = client.post("/v1/predict/learning-modality-alignment", json=misaligned_payload)
+    assert res_low.status_code == 200
+    m1 = res_low.json()
+    assert 0.0 <= m1["baseline_predicted_score"] <= 100.0
+    assert m1["learning_style"] == "Kinesthetic"
+    assert m1["modality_gap_flag"] is True
+    assert m1["modality_alignment_score"] < 45.0
+    assert m1["modality_alignment_tier"] == "MISALIGNED_STUDY_HABITS"
+    assert m1["projected_aligned_score"] >= m1["baseline_predicted_score"]
+
+    aligned_payload = {
+        "hours_studied": 18.0,
+        "attendance_percent": 95.0,
+        "previous_score": 88.0,
+        "quiz_average": 90.0,
+        "assignment_completion_rate": 96.0,
+        "practice_papers_solved": 10.0,
+        "tutoring_sessions": 3,
+        "physical_activity_hours": 5.0,
+        "screen_time_hours": 2.0,
+        "access_to_resources": "High",
+        "internet_access": "Yes",
+        "learning_style": "Visual",
+    }
+    res_high = client.post("/v1/predict/learning-modality-alignment", json=aligned_payload)
+    assert res_high.status_code == 200
+    m2 = res_high.json()
+    assert m2["learning_style"] == "Visual"
+    assert m2["modality_gap_flag"] is False
+    assert m2["modality_alignment_score"] >= 75.0
+    assert m2["modality_alignment_tier"] == "OPTIMAL_MODALITY_ALIGNMENT"
+
+
 
 
 
