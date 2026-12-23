@@ -798,6 +798,42 @@ def test_learning_modality_alignment_endpoint():
     assert m2["modality_alignment_tier"] == "OPTIMAL_MODALITY_ALIGNMENT"
 
 
+def test_exam_readiness_trajectory_endpoint():
+    declining_payload = {
+        "hours_studied": 5.0,
+        "attendance_percent": 62.0,
+        "previous_score": 78.0,
+        "quiz_average": 58.0,
+        "assignment_completion_rate": 48.0,
+        "practice_papers_solved": 1.0,
+    }
+    res_low = client.post("/v1/predict/exam-readiness-trajectory", json=declining_payload)
+    assert res_low.status_code == 200
+    t1 = res_low.json()
+    assert 0.0 <= t1["baseline_predicted_score"] <= 100.0
+    assert t1["quiz_vs_previous_delta"] == -20.0
+    assert t1["momentum_warning_flag"] is True
+    assert t1["exam_readiness_index"] < 50.0
+    assert t1["trajectory_tier"] == "DECLINING_TRAJECTORY"
+    assert t1["projected_ready_score"] >= t1["baseline_predicted_score"]
+
+    accelerating_payload = {
+        "hours_studied": 18.0,
+        "attendance_percent": 96.0,
+        "previous_score": 82.0,
+        "quiz_average": 91.0,
+        "assignment_completion_rate": 96.0,
+        "practice_papers_solved": 10.0,
+    }
+    res_high = client.post("/v1/predict/exam-readiness-trajectory", json=accelerating_payload)
+    assert res_high.status_code == 200
+    t2 = res_high.json()
+    assert t2["quiz_vs_previous_delta"] == 9.0
+    assert t2["momentum_warning_flag"] is False
+    assert t2["exam_readiness_index"] >= 78.0
+    assert t2["trajectory_tier"] == "ACCELERATING_MOMENTUM"
+
+
 
 
 

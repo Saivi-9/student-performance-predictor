@@ -1712,6 +1712,59 @@ def predict_learning_modality_alignment(
     }
 
 
+@app.post("/v1/predict/exam-readiness-trajectory", tags=["Analytics"])
+def predict_exam_readiness_trajectory(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Assess pre-exam trajectory momentum from prior scores, quizzes, assignments, and practice volume."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    prev = float(student.previous_score)
+    quiz = float(student.quiz_average)
+    assign_rate = float(student.assignment_completion_rate)
+    papers = float(student.practice_papers_solved)
+    attendance = float(student.attendance_percent)
+
+    assessment_delta = round(quiz - prev, 1)
+    execution_score = min(35.0, assign_rate * 0.35) + min(25.0, papers * 2.5) + min(20.0, attendance * 0.20)
+    momentum_adjustment = max(-15.0, min(20.0, 10.0 + assessment_delta * 0.8))
+    readiness_index = round(min(100.0, max(0.0, execution_score + momentum_adjustment)), 1)
+    momentum_warning_flag = assessment_delta < -5.0 or readiness_index < 55.0
+
+    if readiness_index < 50.0 or assessment_delta <= -8.0:
+        trajectory_tier = "DECLINING_TRAJECTORY"
+    elif readiness_index < 78.0:
+        trajectory_tier = "STEADY_PROGRESSION"
+    else:
+        trajectory_tier = "ACCELERATING_MOMENTUM"
+
+    boosted_dict = student_dict.copy()
+    boosted_dict["quiz_average"] = max(quiz, prev + 4.0, 86.0)
+    boosted_dict["assignment_completion_rate"] = max(assign_rate, 95.0)
+    boosted_dict["practice_papers_solved"] = max(papers, 10.0)
+    boosted_dict["attendance_percent"] = max(attendance, 95.0)
+    projected_boosted = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([boosted_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    trajectory_lift = round(max(0.0, projected_boosted - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "quiz_vs_previous_delta": assessment_delta,
+        "momentum_warning_flag": momentum_warning_flag,
+        "exam_readiness_index": readiness_index,
+        "trajectory_tier": trajectory_tier,
+        "projected_ready_score": projected_boosted,
+        "trajectory_lift_pts": trajectory_lift,
+    }
+
+
 
 
 
