@@ -1765,6 +1765,72 @@ def predict_exam_readiness_trajectory(
     }
 
 
+@app.post("/v1/predict/cognitive-load-balance", tags=["Analytics"])
+def predict_cognitive_load_balance(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate intrinsic study load vs. extraneous distraction/stress drag and project gains under balanced cognitive bandwidth."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    study_hrs = float(student.hours_studied)
+    assign_rate = float(student.assignment_completion_rate)
+    tutoring = float(student.tutoring_sessions)
+    screen_hrs = float(student.screen_time_hours)
+    stress = float(student.stress_level)
+    commute = float(student.commute_minutes)
+    sleep_hrs = float(student.sleep_hours)
+
+    intrinsic_load = round(
+        min(100.0, (study_hrs / 20.0) * 50.0 + (assign_rate / 100.0) * 30.0 + min(tutoring, 4.0) * 5.0),
+        1,
+    )
+    extraneous_drag = round(
+        min(100.0, (screen_hrs / 8.0) * 40.0 + (stress / 10.0) * 35.0 + (commute / 90.0) * 25.0),
+        1,
+    )
+    sleep_recovery = min(25.0, (sleep_hrs / 8.0) * 25.0)
+    bandwidth_index = round(
+        max(0.0, min(100.0, 0.55 * intrinsic_load + sleep_recovery - 0.45 * extraneous_drag + 15.0)),
+        1,
+    )
+    overload_risk_flag = extraneous_drag >= 55.0 or bandwidth_index < 45.0
+
+    if bandwidth_index < 45.0 or extraneous_drag >= 60.0:
+        load_tier = "COGNITIVE_OVERLOAD_DRAG"
+    elif bandwidth_index < 72.0:
+        load_tier = "MODERATE_LOAD_FRICTION"
+    else:
+        load_tier = "OPTIMAL_COGNITIVE_BANDWIDTH"
+
+    balanced_dict = student_dict.copy()
+    balanced_dict["screen_time_hours"] = min(screen_hrs, 2.0)
+    balanced_dict["stress_level"] = min(stress, 4.0)
+    balanced_dict["sleep_hours"] = max(sleep_hrs, 8.0)
+    balanced_dict["hours_studied"] = max(study_hrs, 15.0)
+    balanced_dict["assignment_completion_rate"] = max(assign_rate, 92.0)
+    projected_balanced = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([balanced_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    bandwidth_lift = round(max(0.0, projected_balanced - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "intrinsic_study_load": intrinsic_load,
+        "extraneous_drag_load": extraneous_drag,
+        "cognitive_bandwidth_index": bandwidth_index,
+        "overload_risk_flag": overload_risk_flag,
+        "cognitive_load_tier": load_tier,
+        "projected_balanced_score": projected_balanced,
+        "cognitive_balance_lift_pts": bandwidth_lift,
+    }
+
+
 
 
 

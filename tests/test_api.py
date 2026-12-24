@@ -834,6 +834,49 @@ def test_exam_readiness_trajectory_endpoint():
     assert t2["trajectory_tier"] == "ACCELERATING_MOMENTUM"
 
 
+def test_cognitive_load_balance_endpoint():
+    overloaded_payload = {
+        "hours_studied": 6.0,
+        "attendance_percent": 75.0,
+        "previous_score": 68.0,
+        "quiz_average": 65.0,
+        "assignment_completion_rate": 50.0,
+        "tutoring_sessions": 0,
+        "screen_time_hours": 7.5,
+        "stress_level": 9.0,
+        "commute_minutes": 80.0,
+        "sleep_hours": 5.0,
+    }
+    res_low = client.post("/v1/predict/cognitive-load-balance", json=overloaded_payload)
+    assert res_low.status_code == 200
+    c1 = res_low.json()
+    assert 0.0 <= c1["baseline_predicted_score"] <= 100.0
+    assert c1["extraneous_drag_load"] >= 60.0
+    assert c1["overload_risk_flag"] is True
+    assert c1["cognitive_load_tier"] == "COGNITIVE_OVERLOAD_DRAG"
+    assert c1["projected_balanced_score"] >= c1["baseline_predicted_score"]
+
+    balanced_payload = {
+        "hours_studied": 18.0,
+        "attendance_percent": 95.0,
+        "previous_score": 85.0,
+        "quiz_average": 89.0,
+        "assignment_completion_rate": 96.0,
+        "tutoring_sessions": 3,
+        "screen_time_hours": 1.5,
+        "stress_level": 2.5,
+        "commute_minutes": 15.0,
+        "sleep_hours": 8.0,
+    }
+    res_high = client.post("/v1/predict/cognitive-load-balance", json=balanced_payload)
+    assert res_high.status_code == 200
+    c2 = res_high.json()
+    assert c2["extraneous_drag_load"] < 30.0
+    assert c2["cognitive_bandwidth_index"] >= 72.0
+    assert c2["overload_risk_flag"] is False
+    assert c2["cognitive_load_tier"] == "OPTIMAL_COGNITIVE_BANDWIDTH"
+
+
 
 
 
