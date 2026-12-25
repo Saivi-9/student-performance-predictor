@@ -877,6 +877,46 @@ def test_cognitive_load_balance_endpoint():
     assert c2["cognitive_load_tier"] == "OPTIMAL_COGNITIVE_BANDWIDTH"
 
 
+def test_retention_consolidation_index_endpoint():
+    fragile_payload = {
+        "hours_studied": 4.0,
+        "attendance_percent": 68.0,
+        "previous_score": 70.0,
+        "quiz_average": 55.0,
+        "assignment_completion_rate": 52.0,
+        "practice_papers_solved": 1.0,
+        "sleep_hours": 5.0,
+        "screen_time_hours": 7.5,
+        "stress_level": 8.5,
+    }
+    res_low = client.post("/v1/predict/retention-consolidation-index", json=fragile_payload)
+    assert res_low.status_code == 200
+    r1 = res_low.json()
+    assert 0.0 <= r1["baseline_predicted_score"] <= 100.0
+    assert r1["forgetting_curve_risk_flag"] is True
+    assert r1["spaced_repetition_readiness_score"] < 45.0
+    assert r1["retention_consolidation_tier"] == "FRAGILE_MEMORY_CONSOLIDATION"
+    assert r1["projected_consolidated_score"] >= r1["baseline_predicted_score"]
+
+    durable_payload = {
+        "hours_studied": 18.0,
+        "attendance_percent": 95.0,
+        "previous_score": 86.0,
+        "quiz_average": 90.0,
+        "assignment_completion_rate": 96.0,
+        "practice_papers_solved": 10.0,
+        "sleep_hours": 8.0,
+        "screen_time_hours": 2.0,
+        "stress_level": 2.5,
+    }
+    res_high = client.post("/v1/predict/retention-consolidation-index", json=durable_payload)
+    assert res_high.status_code == 200
+    r2 = res_high.json()
+    assert r2["forgetting_curve_risk_flag"] is False
+    assert r2["spaced_repetition_readiness_score"] >= 72.0
+    assert r2["retention_consolidation_tier"] == "HIGH_DURABILITY_RETENTION"
+
+
 
 
 
