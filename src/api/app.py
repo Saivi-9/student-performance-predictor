@@ -1831,6 +1831,68 @@ def predict_cognitive_load_balance(
     }
 
 
+@app.post("/v1/predict/retention-consolidation-index", tags=["Analytics"])
+def predict_retention_consolidation_index(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate long-term memory retention and spaced-repetition consolidation durability against sleep and screen interference."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    sleep_hrs = float(student.sleep_hours)
+    papers = float(student.practice_papers_solved)
+    quiz = float(student.quiz_average)
+    study_hrs = float(student.hours_studied)
+    screen_hrs = float(student.screen_time_hours)
+    stress = float(student.stress_level)
+
+    sleep_consolidation_pts = min(30.0, max(0.0, (sleep_hrs - 4.5) * 7.5))
+    spaced_practice_pts = min(25.0, max(0.0, papers * 2.5))
+    retrieval_quiz_pts = min(25.0, max(0.0, quiz * 0.25))
+    study_depth_pts = min(20.0, max(0.0, study_hrs * 1.1))
+    interference_drag = max(0.0, (screen_hrs - 3.0) * 3.5) + max(0.0, (stress - 5.5) * 3.0)
+
+    readiness_score = round(
+        max(0.0, min(100.0, sleep_consolidation_pts + spaced_practice_pts + retrieval_quiz_pts + study_depth_pts - interference_drag)),
+        1,
+    )
+    forgetting_curve_risk_flag = (sleep_hrs < 6.5) or (papers < 3.0) or (readiness_score < 50.0)
+
+    if readiness_score < 45.0:
+        retention_tier = "FRAGILE_MEMORY_CONSOLIDATION"
+    elif readiness_score < 72.0:
+        retention_tier = "MODERATE_RETENTION_STABILITY"
+    else:
+        retention_tier = "HIGH_DURABILITY_RETENTION"
+
+    consolidated_dict = student_dict.copy()
+    consolidated_dict["sleep_hours"] = max(sleep_hrs, 8.0)
+    consolidated_dict["practice_papers_solved"] = max(papers, 9.0)
+    consolidated_dict["quiz_average"] = max(quiz, 88.0)
+    consolidated_dict["hours_studied"] = max(study_hrs, 16.0)
+    consolidated_dict["screen_time_hours"] = min(screen_hrs, 2.0)
+    consolidated_dict["stress_level"] = min(stress, 4.0)
+    projected_consolidated = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([consolidated_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    retention_lift = round(max(0.0, projected_consolidated - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "spaced_repetition_readiness_score": readiness_score,
+        "interference_drag_pts": round(interference_drag, 1),
+        "forgetting_curve_risk_flag": forgetting_curve_risk_flag,
+        "retention_consolidation_tier": retention_tier,
+        "projected_consolidated_score": projected_consolidated,
+        "retention_lift_pts": retention_lift,
+    }
+
+
 
 
 
