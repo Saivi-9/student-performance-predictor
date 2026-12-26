@@ -1893,6 +1893,68 @@ def predict_retention_consolidation_index(
     }
 
 
+@app.post("/v1/predict/test-anxiety-resilience", tags=["Analytics"])
+def predict_test_anxiety_resilience(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate exam-day test-anxiety buffering capacity from mock practice volume, sleep adequacy, and stress load."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    papers = float(student.practice_papers_solved)
+    sleep_hrs = float(student.sleep_hours)
+    stress = float(student.stress_level)
+    quiz = float(student.quiz_average)
+    screen_hrs = float(student.screen_time_hours)
+
+    timed_mock_buffer = min(35.0, max(0.0, papers * 3.5))
+    sleep_recovery_buffer = min(30.0, max(0.0, (sleep_hrs - 4.5) * 7.5))
+    confidence_base = min(35.0, max(0.0, quiz * 0.35))
+    cortisol_drag = round(
+        max(0.0, (stress - 4.0) * 5.0) + max(0.0, (screen_hrs - 4.0) * 2.5),
+        1,
+    )
+
+    resilience_score = round(
+        max(0.0, min(100.0, timed_mock_buffer + sleep_recovery_buffer + confidence_base - cortisol_drag)),
+        1,
+    )
+    anxiety_vulnerability_flag = (stress >= 7.0) or (papers < 3.0 and sleep_hrs < 6.5) or (resilience_score < 45.0)
+
+    if resilience_score < 45.0:
+        resilience_tier = "HIGH_ANXIETY_VULNERABILITY"
+    elif resilience_score < 72.0:
+        resilience_tier = "MODERATE_EXAM_COMPOSURE"
+    else:
+        resilience_tier = "HIGH_EXAM_COMPOSURE"
+
+    composed_dict = student_dict.copy()
+    composed_dict["practice_papers_solved"] = max(papers, 8.0)
+    composed_dict["sleep_hours"] = max(sleep_hrs, 8.0)
+    composed_dict["stress_level"] = min(stress, 3.0)
+    composed_dict["screen_time_hours"] = min(screen_hrs, 2.0)
+    projected_composed = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([composed_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    mitigation_lift = round(max(0.0, projected_composed - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "anxiety_resilience_score": resilience_score,
+        "timed_mock_buffer_pts": round(timed_mock_buffer, 1),
+        "cortisol_drag_pts": cortisol_drag,
+        "anxiety_vulnerability_flag": anxiety_vulnerability_flag,
+        "resilience_tier": resilience_tier,
+        "projected_composed_score": projected_composed,
+        "anxiety_mitigation_lift_pts": mitigation_lift,
+    }
+
+
 
 
 
