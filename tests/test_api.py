@@ -917,6 +917,47 @@ def test_retention_consolidation_index_endpoint():
     assert r2["retention_consolidation_tier"] == "HIGH_DURABILITY_RETENTION"
 
 
+def test_test_anxiety_resilience_endpoint():
+    anxious_payload = {
+        "hours_studied": 5.0,
+        "attendance_percent": 72.0,
+        "previous_score": 68.0,
+        "quiz_average": 58.0,
+        "assignment_completion_rate": 60.0,
+        "practice_papers_solved": 1.0,
+        "sleep_hours": 5.0,
+        "screen_time_hours": 7.0,
+        "stress_level": 9.0,
+    }
+    res_low = client.post("/v1/predict/test-anxiety-resilience", json=anxious_payload)
+    assert res_low.status_code == 200
+    a1 = res_low.json()
+    assert 0.0 <= a1["baseline_predicted_score"] <= 100.0
+    assert a1["cortisol_drag_pts"] > 25.0
+    assert a1["anxiety_vulnerability_flag"] is True
+    assert a1["anxiety_resilience_score"] < 45.0
+    assert a1["resilience_tier"] == "HIGH_ANXIETY_VULNERABILITY"
+    assert a1["projected_composed_score"] >= a1["baseline_predicted_score"]
+
+    composed_payload = {
+        "hours_studied": 17.0,
+        "attendance_percent": 94.0,
+        "previous_score": 88.0,
+        "quiz_average": 90.0,
+        "assignment_completion_rate": 95.0,
+        "practice_papers_solved": 9.0,
+        "sleep_hours": 8.0,
+        "screen_time_hours": 2.0,
+        "stress_level": 2.5,
+    }
+    res_high = client.post("/v1/predict/test-anxiety-resilience", json=composed_payload)
+    assert res_high.status_code == 200
+    a2 = res_high.json()
+    assert a2["anxiety_vulnerability_flag"] is False
+    assert a2["anxiety_resilience_score"] >= 72.0
+    assert a2["resilience_tier"] == "HIGH_EXAM_COMPOSURE"
+
+
 
 
 
