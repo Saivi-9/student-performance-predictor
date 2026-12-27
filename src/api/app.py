@@ -1955,6 +1955,71 @@ def predict_test_anxiety_resilience(
     }
 
 
+@app.post("/v1/predict/metacognitive-study-calibration", tags=["Analytics"])
+def predict_metacognitive_study_calibration(
+    student: StudentInput,
+    model_slug: Optional[str] = Query(default=None),
+):
+    """Evaluate self-monitoring calibration alignment across practice testing, assignment completion, and study hours."""
+    pipeline, _ = get_pipeline(model_slug)
+    student_dict = student.model_dump()
+    baseline_score = round(float(np.clip(pipeline.predict(pd.DataFrame([student_dict]))[0], 0.0, 100.0)), 1)
+
+    hours = float(student.hours_studied)
+    quiz = float(student.quiz_average)
+    assign = float(student.assignment_completion_rate)
+    papers = float(student.practice_papers_solved)
+    prev = float(student.previous_score)
+
+    retrieval_rigor = min(45.0, max(0.0, papers * 4.5))
+    execution_consistency = min(35.0, max(0.0, assign * 0.35))
+    study_feedback_alignment = min(20.0, max(0.0, min(hours, 18.0) * 1.11))
+    calibration_gap_pts = round(abs(quiz - prev), 1)
+    illusion_of_competence_penalty = round(max(0.0, (10.0 - papers) * 1.5) if hours >= 12.0 and papers < 3.0 else 0.0, 1)
+
+    calibration_score = round(
+        max(
+            0.0,
+            min(
+                100.0,
+                retrieval_rigor + execution_consistency + study_feedback_alignment - illusion_of_competence_penalty,
+            ),
+        ),
+        1,
+    )
+    overconfidence_risk_flag = (papers < 3.0 and hours >= 10.0) or calibration_score < 48.0
+
+    if calibration_score < 48.0:
+        calibration_tier = "UNDER_CALIBRATED"
+    elif calibration_score < 76.0:
+        calibration_tier = "DEVELOPING_CALIBRATION"
+    else:
+        calibration_tier = "WELL_CALIBRATED"
+
+    calibrated_dict = student_dict.copy()
+    calibrated_dict["practice_papers_solved"] = max(papers, 8.0)
+    calibrated_dict["assignment_completion_rate"] = max(assign, 90.0)
+    calibrated_dict["hours_studied"] = max(hours, 14.0)
+    projected_calibrated = round(
+        float(np.clip(pipeline.predict(pd.DataFrame([calibrated_dict]))[0], 0.0, 100.0)),
+        1,
+    )
+    calibration_lift = round(max(0.0, projected_calibrated - baseline_score), 1)
+
+    tier_name, _, _ = get_tier_details(baseline_score)
+    return {
+        "baseline_predicted_score": baseline_score,
+        "grade_tier": tier_name,
+        "metacognitive_calibration_score": calibration_score,
+        "calibration_gap_pts": calibration_gap_pts,
+        "illusion_of_competence_penalty": illusion_of_competence_penalty,
+        "overconfidence_risk_flag": overconfidence_risk_flag,
+        "calibration_tier": calibration_tier,
+        "projected_calibrated_score": projected_calibrated,
+        "calibration_lift_pts": calibration_lift,
+    }
+
+
 
 
 

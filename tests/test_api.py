@@ -958,6 +958,48 @@ def test_test_anxiety_resilience_endpoint():
     assert a2["resilience_tier"] == "HIGH_EXAM_COMPOSURE"
 
 
+def test_metacognitive_study_calibration_endpoint():
+    uncalibrated_payload = {
+        "hours_studied": 14.0,
+        "attendance_percent": 78.0,
+        "previous_score": 76.0,
+        "quiz_average": 58.0,
+        "assignment_completion_rate": 52.0,
+        "practice_papers_solved": 1.0,
+        "sleep_hours": 6.5,
+        "screen_time_hours": 4.5,
+        "stress_level": 6.0,
+    }
+    res_low = client.post("/v1/predict/metacognitive-study-calibration", json=uncalibrated_payload)
+    assert res_low.status_code == 200
+    c1 = res_low.json()
+    assert 0.0 <= c1["baseline_predicted_score"] <= 100.0
+    assert c1["illusion_of_competence_penalty"] > 0.0
+    assert c1["overconfidence_risk_flag"] is True
+    assert c1["metacognitive_calibration_score"] < 48.0
+    assert c1["calibration_tier"] == "UNDER_CALIBRATED"
+    assert c1["projected_calibrated_score"] >= c1["baseline_predicted_score"]
+
+    calibrated_payload = {
+        "hours_studied": 16.0,
+        "attendance_percent": 94.0,
+        "previous_score": 87.0,
+        "quiz_average": 89.0,
+        "assignment_completion_rate": 95.0,
+        "practice_papers_solved": 9.0,
+        "sleep_hours": 8.0,
+        "screen_time_hours": 2.0,
+        "stress_level": 3.0,
+    }
+    res_high = client.post("/v1/predict/metacognitive-study-calibration", json=calibrated_payload)
+    assert res_high.status_code == 200
+    c2 = res_high.json()
+    assert c2["illusion_of_competence_penalty"] == 0.0
+    assert c2["overconfidence_risk_flag"] is False
+    assert c2["metacognitive_calibration_score"] >= 76.0
+    assert c2["calibration_tier"] == "WELL_CALIBRATED"
+
+
 
 
 
